@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'GyanSetu.zip'
+      - '**.zip'
       - '.github/workflows/zip-build.yml'
 permissions:
   contents: read
@@ -14,9 +14,18 @@ jobs:
       - uses: actions/checkout@v4
       - name: Extract project ZIP
         run: |
+          found=""
+          while IFS= read -r z; do
+            if unzip -p "$z" app/build.gradle 2>/dev/null | grep -q KEYSTORE_FILE; then found="$z"; break; fi
+          done < <(find . -iname '*.zip')
+          if [ -z "$found" ]; then
+            echo "Sahi GyanSetu.zip repo mein nahi mili. Repo ki files:"
+            find . -type f -not -path './.git/*'
+            exit 1
+          fi
+          echo "Using: $found"
           mkdir -p extracted
-          unzip -q GyanSetu.zip -d extracted
-          test -f extracted/settings.gradle
+          unzip -q "$found" -d extracted
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
