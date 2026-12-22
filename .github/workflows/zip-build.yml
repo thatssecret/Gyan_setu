@@ -1,0 +1,46 @@
+name: Build GyanSetu from ZIP
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'GyanSetu.zip'
+      - '.github/workflows/zip-build.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract project ZIP
+        run: |
+          mkdir -p extracted
+          unzip -q GyanSetu.zip -d extracted
+          test -f extracted/settings.gradle
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Restore signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "KEYSTORE_BASE64 secret missing"; exit 1; }
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/key.p12"
+      - name: Build APKs and AAB
+        working-directory: extracted
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/key.p12
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: gradle :app:assembleRelease :app:bundleRelease --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GyanSetu-builds
+          path: |
+            extracted/app/build/outputs/apk/*/*.apk
+            extracted/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
